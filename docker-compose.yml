@@ -1,0 +1,199 @@
+services:
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf
+      - ./backend:/var/www
+      - ./docker/certbot/conf:/etc/letsencrypt
+      - ./docker/certbot/www:/var/www/certbot
+    depends_on:
+      - frontend
+      - api
+    networks:
+      - app-network
+    restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  certbot: #docker compose run --rm --entrypoint "" certbot certbot certonly --webroot --webroot-path=/var/www/certbot -d newscroll.scroll.by --email info@scroll.by --agree-tos --no-eff-email
+           #для 1го запуска  
+    image: certbot/certbot
+    container_name: certbot
+    volumes:
+      - ./docker/certbot/conf:/etc/letsencrypt
+      - ./docker/certbot/www:/var/www/certbot
+
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    networks:
+      - app-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Бэкенд (Laravel)
+  api:
+    build:
+      context: ./backend
+      dockerfile: ../docker/php.Dockerfile
+    image: laravel-backend:latest
+    container_name: laravel_api
+    volumes:
+      - ./backend:/var/www
+    restart: always
+    depends_on:
+      - db
+      - redis
+    networks:
+      - app-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Очереди Laravel (Queue Worker)
+  queue:
+    build:
+      context: ./backend
+      dockerfile: ../docker/php.Dockerfile
+    image: laravel-backend:latest
+    container_name: laravel_worker
+    environment:
+      - DB_CONNECTION=pgsql
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_DATABASE=${DB_DATABASE}
+      - DB_USERNAME=${DB_USERNAME}
+      - DB_PASSWORD=${DB_PASSWORD}
+    command: php artisan queue:work
+    volumes:
+      - ./backend:/var/www
+    depends_on:
+      - db
+      - redis  
+    networks:
+      - app-network
+    restart: always  
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Laravel Reverb (WebSocket сервер)
+  reverb:
+    build:
+      context: ./backend
+      dockerfile: ../docker/php.Dockerfile
+    image: laravel-backend:latest
+    container_name: laravel_reverb
+    command: php artisan reverb:start --host=0.0.0.0 --port=9090
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./backend:/var/www
+    depends_on:
+      - api
+      - redis
+    networks:
+      - app-network
+    restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Планировщик задач (Cron)
+  
+  scheduler:
+    build:
+      context: ./backend
+      dockerfile: ../docker/php.Dockerfile
+    image: laravel-backend:latest
+    container_name: laravel_scheduler
+    restart: always
+    working_dir: /var/www
+    command: ["php", "artisan", "schedule:work"]
+    volumes:
+      - ./backend:/var/www
+    depends_on:
+      - db
+      - redis
+    networks:
+      - app-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:alpine
+    container_name: project_redis
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: always
+    networks:
+      - app-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Фронтенд (next)
+  frontend:
+    image: node:26-alpine
+    container_name: frontend
+    volumes:
+      - ./frontend:/app
+    working_dir: /app
+    environment:
+      - NODE_ENV=production
+      - HOST=0.0.0.0
+      - PORT=3000
+    command: npm run start
+    restart: always
+    networks:
+      - app-network
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # База данных
+  db:
+    image: postgis/postgis:19-3.7-alpine
+    container_name: postgres_db
+    environment:
+      POSTGRES_DB: ${DB_DATABASE}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql
+    networks:
+      - app-network
+    restart: always
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # pg
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  pg_data:
