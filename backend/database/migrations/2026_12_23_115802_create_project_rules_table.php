@@ -15,9 +15,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('project_id')->unique()->constrained()->cascadeOnDelete();
             $table->jsonb('column_mapping'); //{"sku": "A", "name": "B", "price": "E", "stock": "F", "category": "C"}
-            $table->jsonb('filter_rules'); //[{"field": "stock", "op": "<", "value": 1}]
-            $table->jsonb('pricing_rules');
-            $table->jsonb('category_mapping');
+            $table->jsonb('import_filter_rules')->nullable(); 
             $table->timestamps();
         });
     }

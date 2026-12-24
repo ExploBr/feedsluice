@@ -7,6 +7,7 @@ use App\Actions\FeedExporter\YandexYmlExporter;
 use App\Actions\FlushBatchToDb;
 use App\Actions\RowToProductMapper;
 use App\DTO\ProductDto;
+use App\Enums\StatusEnum;
 use App\Models\Project;
 use App\Models\ProjectItem;
 use DateTimeInterface;
@@ -26,7 +27,7 @@ class FeedBuildService
 
     public function build(Project $project, string $sourceFilePath): void
     {
-        $project->loadMissing('rule');
+        $project->loadMissing(['rule', 'feeds']);
         // 1. Выбираем экспортер ДО цикла
         $exporter = match ($project->output_format) {
             'yandex' => new YandexYmlExporter(),
@@ -54,7 +55,7 @@ class FeedBuildService
 
         $startTime = microtime(true);
         $run = $project->runs()->create([
-            'status' => 'processing',
+            'status' => StatusEnum::Processing,
             'duration_ms' => '0',
             'memory_peak_mb' => '0',
             'stats' => [],
@@ -130,13 +131,13 @@ class FeedBuildService
                 'output_file_path' => $disk->url($finalRelativePath),
                 'items_count' => $exportedCount,
                 'last_synced_at' => now(),
-                'status' => 'ready',
+                'status' => StatusEnum::Ready,
 
             ]);
 
 
             $run->update([
-                'status' => 'completed',
+                'status' => StatusEnum::Ready,
                 'duration_ms' => (int) round((microtime(true) - $startTime) * 1000),
                 'memory_peak_mb' => round(memory_get_peak_usage(true) / 1024 / 1024, 2),
                 'finished_at' => now(),
@@ -151,9 +152,9 @@ class FeedBuildService
                 }
             }
             @unlink($tempFullPath);
-            $project->update(['status' => 'failed']);
+            $project->update(['status' => StatusEnum::Failed]);
             $run->update([
-                'status' => 'failed',
+                'status' => StatusEnum::Failed,
                 'duration_ms' => (int) round((microtime(true) - $startTime) * 1000),
                 'memory_peak_mb' => round(memory_get_peak_usage(true) / 1024 / 1024, 2),
                 'error_message' => $e->getMessage(),

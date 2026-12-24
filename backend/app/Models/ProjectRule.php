@@ -9,21 +9,18 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'project_id',
     'column_mapping',
-    'filter_rules',
-    'pricing_rules',
-    'category_mapping'
+    'import_filter_rules',
 ])]
 class ProjectRule extends Model
 {
-        protected function casts(): array
+    protected function casts(): array
     {
         return [
             'column_mapping' => 'array',
-            'filter_rules' => 'array',
-            'pricing_rules' => 'array',
-            'category_mapping' => 'array',
+            'import_filter_rules' => 'array',
         ];
     }
+
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

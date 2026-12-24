@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\StatusEnum;
+use App\Enums\TypeEnum;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,41 +12,51 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
-    'id',
     'user_id',
     'uuid',
     'name',
     'source_type',
     'source_url',
-    'output_format',
     'sync_interval_minutes',
     'next_sync_at',
     'last_synced_at',
     'status',
-    'output_file_path',
-    'items_count'
+    'items_count',
 ])]
-/*
-    $table->index(['status', 'next_sync_at']);
-    $table->index('user_id');
-*/
 class Project extends Model
 {
+    protected function casts(): array
+    {
+        return [
+            'sync_interval_minutes' => 'integer',
+            'next_sync_at' => 'datetime',
+            'last_synced_at' => 'datetime',
+            'items_count' => 'integer',
+            'status' => StatusEnum::class,
+            'source_type' => TypeEnum::class
+        ];
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
     }
-
 
     public function rule(): HasOne
     {
         return $this->hasOne(ProjectRule::class);
     }
 
+    public function feeds(): HasMany
+    {
+        return $this->hasMany(ProjectFeed::class);
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(ProjectItem::class);
     }
+
     public function runs(): HasMany
     {
         return $this->hasMany(SyncRun::class);
