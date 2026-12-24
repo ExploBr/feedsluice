@@ -15,7 +15,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class ProjectRule extends Model
 {
-    
+        protected function casts(): array
+    {
+        return [
+            'column_mapping' => 'array',
+            'filter_rules' => 'array',
+            'pricing_rules' => 'array',
+            'category_mapping' => 'array',
+        ];
+    }
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

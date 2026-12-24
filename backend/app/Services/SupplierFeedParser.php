@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use Generator;
+use RuntimeException;
+use SimpleXMLElement;
 use Spatie\SimpleExcel\SimpleExcelReader;
+use XMLReader;
 
 class SupplierFeedParser
 {
@@ -23,6 +26,7 @@ class SupplierFeedParser
         return match ($ext) {
             'csv', 'txt' => $this->parseCsv($filePath),
             'xlsx' => $this->parseXlsx($filePath),
+            'xml' => $this->parseXml($filePath),
             default => throw new \InvalidArgumentException("Неподдерживаемый формат: {$ext}"),
         };
     }
@@ -58,7 +62,7 @@ class SupplierFeedParser
             $headerCount = count($headers);
             try {
                 while (($row = fgetcsv($handle, null, $delimiter)) !== false) {
-                    if (array_filter($row) === []) {
+                    if (array_filter($row, fn($v) => trim((string) $v) !== '') === []) {
                         continue;
                     }
                     $row = array_pad(array_slice($row, 0, $headerCount), $headerCount, null);
@@ -109,6 +113,95 @@ class SupplierFeedParser
         return [$headers, $generator];
     }
 
+    private function parseXml(string $filePath, int $sampleSize = 20): array
+    {
+        $reader = new XMLReader();
+
+        if (!$reader->open($filePath, 'UTF-8', LIBXML_NONET | LIBXML_COMPACT)) {
+            throw new RuntimeException('Не удалось открыть XML-файл');
+        }
+
+        $categories = [];
+        $foundOffer = false;
+
+        // 1. Попутно собираем <category>, пока не дойдём до первого <offer>
+        while ($reader->read()) {
+            if ($reader->nodeType !== XMLReader::ELEMENT) {
+                continue;
+            }
+
+            if ($reader->name === 'category') {
+                $id = trim((string) $reader->getAttribute('id'));
+                $parentId = trim((string) $reader->getAttribute('parentId'));
+                $name = trim($reader->readString());
+
+                if ($id !== '' && $name !== '') {
+                    $categories[$id] = [
+                        'name' => $name,
+                        'parent_id' => $parentId !== '' ? $parentId : null,
+                    ];
+                }
+                continue;
+            }
+
+            if ($reader->name === 'offer') {
+                $foundOffer = true;
+                break;
+            }
+        }
+
+        if (!$foundOffer) {
+            $reader->close();
+
+            return [[], (function (): Generator{
+                yield from []; })()];
+        }
+
+        $resolvedCategories = $this->resolveCategoryPaths($categories);
+
+        $buffer = [];
+        $allKeys = [];
+
+        do {
+            if ($reader->nodeType === XMLReader::ELEMENT && $reader->name === 'offer') {
+                $row = $this->parseOfferXml($reader->readOuterXml(), $resolvedCategories);
+                if ($row !== null) {
+                    $buffer[] = $row;
+                    foreach (array_keys($row) as $key) {
+                        $allKeys[$key] = true;
+                    }
+                }
+            }
+        } while (count($buffer) < $sampleSize && $reader->next('offer'));
+
+        unset($allKeys['params']);
+        $headers = array_keys($allKeys);
+
+ 
+        $generator = (function () use ($reader, $buffer, $resolvedCategories): Generator{
+            try {
+                foreach ($buffer as $bufferedRow) {
+                    yield $bufferedRow;
+                }
+
+                while ($reader->next('offer')) {
+                    if ($reader->nodeType !== XMLReader::ELEMENT || $reader->name !== 'offer') {
+                        continue;
+                    }
+
+                    $row = $this->parseOfferXml($reader->readOuterXml(), $resolvedCategories);
+                    if ($row !== null) {
+                        yield $row;
+                    }
+                }
+            } finally {
+                $reader->close();
+            }
+        })();
+
+        return [$headers, $generator];
+    }
+
     private function detectEncoding(string $sample): string
     {
         $clean = preg_replace('/^\xEF\xBB\xBF/', '', $sample);
@@ -135,5 +228,99 @@ class SupplierFeedParser
         arsort($candidates);
 
         return (string) array_key_first($candidates);
+    }
+
+
+    private function normalizeOffer(SimpleXMLElement $offer, array $categories = []): array
+    {
+        $row = [];
+
+        foreach ($offer->attributes() as $attrName => $attrValue) {
+            $row[$attrName] = trim((string) $attrValue);
+        }
+
+        $pictures = [];
+        $params = [];
+
+        foreach ($offer->children() as $tagName => $child) {
+            if ($tagName === 'picture') {
+                $url = trim((string) $child);
+                if ($url !== '') {
+                    $pictures[] = $url;
+                }
+                continue;
+            }
+
+            if ($tagName === 'param') {
+                $paramName = trim((string) $child['name']);
+                if ($paramName !== '') {
+                    $unit = trim((string) $child['unit']);
+                    $val = trim((string) $child);
+                    $params[$paramName] = $unit !== '' ? "{$val} {$unit}" : $val;
+                }
+                continue;
+            }
+
+            $val = trim((string) $child);
+            if ($val !== '') {
+                $row[$tagName] = $val;
+            }
+        }
+
+        if ($pictures !== []) {
+            $row['pictures'] = $pictures;
+        }
+
+        if ($params !== []) {
+            $row['params'] = $params;
+        }
+
+        if (isset($row['categoryId']) && isset($categories[$row['categoryId']])) {
+            $row['category_name'] = $categories[$row['categoryId']];
+        }
+
+        return $row;
+    }
+
+
+    private function parseOfferXml(string $offerXml, array $categories): ?array
+    {
+        if ($offerXml === '') {
+            return null;
+        }
+        $cleanXml = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $offerXml) ?? $offerXml;
+
+        $prevUseErrors = libxml_use_internal_errors(true);
+        try {
+            $element = new SimpleXMLElement($cleanXml);
+            return $this->normalizeOffer($element, $categories);
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($prevUseErrors);
+        }
+    }
+
+
+    private function resolveCategoryPaths(array $categories): array
+    {
+        $resolved = [];
+
+        foreach ($categories as $id => $cat) {
+            $path = [$cat['name']];
+            $parentId = $cat['parent_id'];
+            $visited = [$id => true];
+
+            while ($parentId !== null && isset($categories[$parentId]) && !isset($visited[$parentId])) {
+                $visited[$parentId] = true;
+                array_unshift($path, $categories[$parentId]['name']);
+                $parentId = $categories[$parentId]['parent_id'];
+            }
+
+            $resolved[(string) $id] = implode(' / ', $path);
+        }
+
+        return $resolved;
     }
 }

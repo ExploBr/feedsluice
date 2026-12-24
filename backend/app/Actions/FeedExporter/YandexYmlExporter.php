@@ -39,7 +39,7 @@ class YandexYmlExporter extends BaseXmlFeedExporter
         $this->writer->writeAttribute('available', $product->stock > 0 ? 'true' : 'false');
 
         $this->tag('name', $product->name);
-        $this->tag('price', $product->price);
+        $this->tag('price', $product->priceMinor);
         $this->tag('currencyId', $product->currency);
         $this->tag('vendor', $product->brand);
         $this->tag('count', $product->stock);

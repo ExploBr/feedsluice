@@ -18,6 +18,13 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 ])]
 class SyncRun extends Model
 {
+
+    protected function casts(): array
+    {
+        return [
+            'stats' => 'array',
+        ];
+    }
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

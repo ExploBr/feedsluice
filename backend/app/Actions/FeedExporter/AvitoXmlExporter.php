@@ -30,7 +30,7 @@ class AvitoXmlExporter extends BaseXmlFeedExporter
         $this->writer->startElement('Ad');
         $this->tag('Id', $product->id);
         $this->tag('Title', mb_substr($product->name, 0, 50));
-        $this->tag('Price', (int) round($product->price));
+        $this->tag('Price', (int) round($product->priceMinor));
         $this->tag('Brand', $product->brand);
         $this->writer->endElement(); // Ad
     }

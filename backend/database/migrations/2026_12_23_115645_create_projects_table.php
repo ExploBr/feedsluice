@@ -22,7 +22,7 @@ return new class extends Migration
             $table->integer('sync_interval_minutes')->default(0); //0 (вручную), 60, 360, 1440
             $table->timestamp('next_sync_at')->nullable();
             $table->timestamp('last_synced_at')->nullable();
-            $table->status('status'); //idle, queued, processing, failed
+            $table->status('status'); //ready, queued, processing, failed
             $table->string('output_file_path')->nullable();
             $table->integer('items_count')->default(0);
             
