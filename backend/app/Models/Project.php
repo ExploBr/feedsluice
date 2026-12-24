@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'user_id',
@@ -37,6 +38,14 @@ class Project extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::creating(function (self $model): void {
+            if (empty($model->uuid)) {
+                $model->uuid = (string) Str::uuid(); // или Str::orderedUuid()
+            }
+        });
+    }
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

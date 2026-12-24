@@ -23,9 +23,9 @@ class CreateProjectRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string'], 
-            'file' => ['nullable', 'file', 'extensions:csv,txt,xlsx,xml'],
-            'source_url' => ['nullable', 'url', 'url:http,https'],
+            'name' => ['required', 'string', 'max:255'], 
+            'file' => ['nullable','required_without:source_url', 'file', 'extensions:csv,txt,xlsx,xml', 'max:51200'],
+            'source_url' => ['nullable','required_without:file', 'url:http,https', 'max:2048'],
         ];
     }
 }

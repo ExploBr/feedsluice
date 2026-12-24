@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'project_id',
@@ -42,6 +43,19 @@ class ProjectFeed extends Model
         ];
     }
 
+
+    protected static function booted(): void
+    {
+        static::creating(function (self $model): void {
+            if (empty($model->uuid)) {
+                $model->uuid = (string) Str::uuid(); // или Str::orderedUuid()
+            }
+        });
+    }
+    public function getRouteKeyName(): string
+    {
+        return 'uuid';
+    }
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);

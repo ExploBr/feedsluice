@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\User;
 use Dedoc\Scramble\Scramble;
 use Illuminate\Auth\Notifications\ResetPassword;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -28,5 +30,12 @@ class AppServiceProvider extends ServiceProvider
         Scramble::registerApi('v1', [
             'api_path' => 'api/v1',
         ]);
+
+        Gate::before(function (User $user, string $ability): ?bool {
+            if ($user->hasRole('super_admin')) {
+                return true;
+            }
+            return null;
+        });
     }
 }

@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Controllers\Dashboard\DashboardController;
+use App\Http\Controllers\Dashboard\ProjectsController;
 use App\Http\Resources\UserMainResource;
+use App\Models\Project;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
  
@@ -20,7 +22,9 @@ Route::prefix('v1')->group(function () {
         });
 
         Route::prefix('dashboard')->group(function () {
-            Route::post('/project/create', [DashboardController::class, 'createProject']);
+            Route::get('/project/{project}', [ProjectsController::class, 'getProject'])->can('view', 'project');
+            Route::post('/project/create', [ProjectsController::class, 'createProject']);
+            Route::post('/project/{project}/feeds', [ProjectsController::class, 'createProjectFeed'])->can('update', 'project');
         });
     });
 });
